@@ -34,6 +34,12 @@ jobs:
           cargo build --workspace --all-targets
           cargo test --workspace --lib --bins
 
+      - name: Build demo with Remote Protocol (dev-only)
+        run: cargo build -p demo --features remote-protocol
+
+      - name: Build MCP server (dev-only)
+        run: cargo build -p torengine-mcp
+
   ios:
     name: iOS (device + simulator)
     runs-on: macos-latest

@@ -1,0 +1,24 @@
+[package]
+name = "demo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+torengine-core = { path = "../../torengine-core" }
+torengine-render = { path = "../../torengine-render" }
+torengine-platform = { path = "../../torengine-platform" }
+wgpu.workspace = true
+winit.workspace = true
+pollster.workspace = true
+profiling.workspace = true
+puffin.workspace = true
+serde_json.workspace = true
+
+[features]
+remote-protocol = [
+    "dep:torengine-remote",
+    "torengine-core/remote-protocol",
+]
+torengine-remote = { path = "../../torengine-remote", optional = true }
