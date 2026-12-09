@@ -1,0 +1,16 @@
+[package]
+name = "triangle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core = { path = "../../engine-core" }
+engine-render = { path = "../../engine-render" }
+engine-platform = { path = "../../engine-platform" }
+wgpu.workspace = true
+winit.workspace = true
+pollster.workspace = true
+raw-window-handle.workspace = true
+profiling.workspace = true

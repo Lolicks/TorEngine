@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Linux deps (wayland/x11/vulkan headers)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev libvulkan-dev mesa-vulkan-drivers
+
+      - name: Build + test
+        run: |
+          cargo build --workspace --all-targets
+          cargo test --workspace --lib --bins
+
+  ios:
+    name: iOS (device + simulator)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (stable) + iOS targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - name: Build staticlib/cdylib for iOS device
+        run: cargo build -p engine-platform --target aarch64-apple-ios --release
+
+      - name: Build staticlib/cdylib for iOS simulator
+        run: cargo build -p engine-platform --target aarch64-apple-ios-sim --release
+
+      - name: Upload iOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-staticlibs
+          path: |
+            target/aarch64-apple-ios/release/*.a
+            target/aarch64-apple-ios-sim/release/*.a
+          if-no-files-found: error
