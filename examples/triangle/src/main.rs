@@ -33,7 +33,9 @@ impl ApplicationHandler for App {
         profiling::scope!("app::resumed");
         let window = Arc::new(
             event_loop
-                .create_window(winit::window::WindowAttributes::default().with_title("TorEngine // triangle"))
+                .create_window(
+                    winit::window::WindowAttributes::default().with_title("TorEngine // triangle"),
+                )
                 .expect("create_window failed"),
         );
         let size = window.inner_size();

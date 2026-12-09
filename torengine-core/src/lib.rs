@@ -23,7 +23,12 @@ impl Default for FixedClock {
 
 impl FixedClock {
     pub fn new(dt: f32) -> Self {
-        Self { dt, accumulator: 0.0, alpha: 0.0, paused: false }
+        Self {
+            dt,
+            accumulator: 0.0,
+            alpha: 0.0,
+            paused: false,
+        }
     }
 
     /// Накопить реальное время кадра; вернуть число шагов симуляции для этого кадра.
@@ -66,7 +71,11 @@ pub struct Transform {
 
 impl Transform {
     pub const fn new(x: f32, y: f32, z: f32) -> Self {
-        Self { pos: [x, y, z], rot_z: 0.0, scale: 1.0 }
+        Self {
+            pos: [x, y, z],
+            rot_z: 0.0,
+            scale: 1.0,
+        }
     }
 
     pub fn interpolated(&self, prev: &Transform, alpha: f32) -> [f32; 3] {
@@ -121,23 +130,36 @@ pub struct PhysicsWorld {
 impl PhysicsWorld {
     pub fn new() -> Self {
         Self {
-            px: Vec::new(), py: Vec::new(), pz: Vec::new(),
-            vx: Vec::new(), vy: Vec::new(), vz: Vec::new(),
-            inv_mass: Vec::new(), active: Vec::new(),
+            px: Vec::new(),
+            py: Vec::new(),
+            pz: Vec::new(),
+            vx: Vec::new(),
+            vy: Vec::new(),
+            vz: Vec::new(),
+            inv_mass: Vec::new(),
+            active: Vec::new(),
         }
     }
 
     /// Добавить тело, вернуть его слот. Переиспользует первую выключенную строку.
     pub fn spawn(&mut self, pos: [f32; 3], vel: [f32; 3], inv_mass: f32) -> u32 {
         if let Some(slot) = self.active.iter().position(|&a| !a) {
-            self.px[slot] = pos[0]; self.py[slot] = pos[1]; self.pz[slot] = pos[2];
-            self.vx[slot] = vel[0]; self.vy[slot] = vel[1]; self.vz[slot] = vel[2];
+            self.px[slot] = pos[0];
+            self.py[slot] = pos[1];
+            self.pz[slot] = pos[2];
+            self.vx[slot] = vel[0];
+            self.vy[slot] = vel[1];
+            self.vz[slot] = vel[2];
             self.inv_mass[slot] = inv_mass;
             self.active[slot] = true;
             return slot as u32;
         }
-        self.px.push(pos[0]); self.py.push(pos[1]); self.pz.push(pos[2]);
-        self.vx.push(vel[0]); self.vy.push(vel[1]); self.vz.push(vel[2]);
+        self.px.push(pos[0]);
+        self.py.push(pos[1]);
+        self.pz.push(pos[2]);
+        self.vx.push(vel[0]);
+        self.vy.push(vel[1]);
+        self.vz.push(vel[2]);
         self.inv_mass.push(inv_mass);
         self.active.push(true);
         (self.px.len() - 1) as u32

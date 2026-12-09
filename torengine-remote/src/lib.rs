@@ -36,14 +36,22 @@ pub struct RpcError {
 
 impl RpcResponse {
     pub fn ok(id: serde_json::Value, result: serde_json::Value) -> Self {
-        Self { jsonrpc: "2.0".into(), id, result: Some(result), error: None }
+        Self {
+            jsonrpc: "2.0".into(),
+            id,
+            result: Some(result),
+            error: None,
+        }
     }
     pub fn err(id: serde_json::Value, code: i32, message: impl Into<String>) -> Self {
         Self {
             jsonrpc: "2.0".into(),
             id,
             result: None,
-            error: Some(RpcError { code, message: message.into() }),
+            error: Some(RpcError {
+                code,
+                message: message.into(),
+            }),
         }
     }
 }
@@ -51,16 +59,49 @@ impl RpcResponse {
 /// Обратная связь моста в игровой мир: команды выполняются на главном потоке
 /// через очередь (render/sim-поток никогда не блокируется сетью).
 pub enum WorldCommand {
-    SpawnEntity { components: serde_json::Value, reply: Reply },
-    DespawnEntity { entity: String, reply: Reply },
-    Query { archetype: String, limit: u32, reply: Reply },
-    ComponentGet { entity: String, component: String, reply: Reply },
-    ComponentSet { entity: String, component: String, fields: serde_json::Value, reply: Reply },
-    EntityList { filter: Option<String>, reply: Reply },
-    SimControl { action: String, fixed_dt: Option<f32>, reply: Reply },
-    PerfSnapshot { reply: Reply },
-    SerializeScene { reply: Reply },
-    DeserializeScene { data: serde_json::Value, reply: Reply },
+    SpawnEntity {
+        components: serde_json::Value,
+        reply: Reply,
+    },
+    DespawnEntity {
+        entity: String,
+        reply: Reply,
+    },
+    Query {
+        archetype: String,
+        limit: u32,
+        reply: Reply,
+    },
+    ComponentGet {
+        entity: String,
+        component: String,
+        reply: Reply,
+    },
+    ComponentSet {
+        entity: String,
+        component: String,
+        fields: serde_json::Value,
+        reply: Reply,
+    },
+    EntityList {
+        filter: Option<String>,
+        reply: Reply,
+    },
+    SimControl {
+        action: String,
+        fixed_dt: Option<f32>,
+        reply: Reply,
+    },
+    PerfSnapshot {
+        reply: Reply,
+    },
+    SerializeScene {
+        reply: Reply,
+    },
+    DeserializeScene {
+        data: serde_json::Value,
+        reply: Reply,
+    },
 }
 
 pub type Reply = std::sync::mpsc::Sender<Result<serde_json::Value, String>>;
@@ -113,44 +154,103 @@ pub fn serve(queue: CommandQueue, port: u16) {
 fn handle_line(line: &str, queue: &CommandQueue) -> RpcResponse {
     let req: RpcRequest = match serde_json::from_str(line) {
         Ok(r) => r,
-        Err(e) => return RpcResponse::err(serde_json::Value::Null, -32700, format!("parse error: {e}")),
+        Err(e) => {
+            return RpcResponse::err(serde_json::Value::Null, -32700, format!("parse error: {e}"))
+        }
     };
     let id = req.id.clone();
     let (tx, rx) = std::sync::mpsc::channel();
     let cmd = match req.method.as_str() {
-        "world_spawn_entity" => WorldCommand::SpawnEntity { components: req.params, reply: tx },
+        "world_spawn_entity" => WorldCommand::SpawnEntity {
+            components: req.params,
+            reply: tx,
+        },
         "world_despawn_entity" => WorldCommand::DespawnEntity {
-            entity: req.params.get("entity").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            entity: req
+                .params
+                .get("entity")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
             reply: tx,
         },
         "world_query" => WorldCommand::Query {
-            archetype: req.params.get("archetype").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            limit: req.params.get("limit").and_then(|v| v.as_u64()).unwrap_or(64) as u32,
+            archetype: req
+                .params
+                .get("archetype")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            limit: req
+                .params
+                .get("limit")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(64) as u32,
             reply: tx,
         },
         "component_get" => WorldCommand::ComponentGet {
-            entity: req.params.get("entity").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            component: req.params.get("component").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            entity: req
+                .params
+                .get("entity")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            component: req
+                .params
+                .get("component")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
             reply: tx,
         },
         "component_set" => WorldCommand::ComponentSet {
-            entity: req.params.get("entity").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            component: req.params.get("component").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            fields: req.params.get("fields").cloned().unwrap_or(serde_json::Value::Null),
+            entity: req
+                .params
+                .get("entity")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            component: req
+                .params
+                .get("component")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            fields: req
+                .params
+                .get("fields")
+                .cloned()
+                .unwrap_or(serde_json::Value::Null),
             reply: tx,
         },
         "entity_list" => WorldCommand::EntityList {
-            filter: req.params.get("filter").and_then(|v| v.as_str()).map(|s| s.to_string()),
+            filter: req
+                .params
+                .get("filter")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string()),
             reply: tx,
         },
         "sim_control" => WorldCommand::SimControl {
-            action: req.params.get("action").and_then(|v| v.as_str()).unwrap_or("").to_string(),
-            fixed_dt: req.params.get("fixed_dt").and_then(|v| v.as_f64()).map(|v| v as f32),
+            action: req
+                .params
+                .get("action")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            fixed_dt: req
+                .params
+                .get("fixed_dt")
+                .and_then(|v| v.as_f64())
+                .map(|v| v as f32),
             reply: tx,
         },
         "perf_snapshot" => WorldCommand::PerfSnapshot { reply: tx },
         "scene_serialize" => WorldCommand::SerializeScene { reply: tx },
-        "scene_deserialize" => WorldCommand::DeserializeScene { data: req.params, reply: tx },
+        "scene_deserialize" => WorldCommand::DeserializeScene {
+            data: req.params,
+            reply: tx,
+        },
         other => return RpcResponse::err(id, -32601, format!("method not found: {other}")),
     };
     queue.lock().expect("queue poisoned").push(cmd);

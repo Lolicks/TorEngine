@@ -2,7 +2,6 @@
 //! (2D-спрайты и 3D-кубы через compute-куллинг), fixed timestep с интерполяцией.
 //! Remote Protocol включается фичей `remote-protocol` (dev-сборки, не релиз).
 
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -16,7 +15,7 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 #[cfg(feature = "remote-protocol")]
-use torengine_remote::{WorldCommand, port_from_env};
+use torengine_remote::{port_from_env, WorldCommand};
 
 struct App {
     window: Option<Arc<Window>>,
@@ -57,17 +56,15 @@ impl App {
 
     /// Демо-сцена: 40 падающих тел (SoA) — 2D-спрайты сверху, 3D-кубы снизу.
     fn populate_demo_scene(&mut self) {
-        use std::f32::consts::TAU;
         for i in 0..40u32 {
             let x = -4.0 + (i as f32 % 10.0) * 0.9;
             let y = 2.5 + (i as f32 / 10.0) * 0.9;
             let is_3d = i >= 20;
             let z = if is_3d { -1.0 } else { 0.0 };
-            let slot = self.world.physics.spawn(
-                [x, y, z],
-                [0.1 * ((i % 3) as f32 - 1.0), 0.0, 0.0],
-                1.0,
-            );
+            let slot =
+                self.world
+                    .physics
+                    .spawn([x, y, z], [0.1 * ((i % 3) as f32 - 1.0), 0.0, 0.0], 1.0);
             let tint = if is_3d {
                 [0.9, 0.5, 0.2, 1.0]
             } else {
@@ -75,11 +72,16 @@ impl App {
             };
             self.world.ecs.spawn((
                 Transform::new(x, y, z),
-                Velocity { v: [0.05 * (i as f32 - 20.0) / 10.0, 0.0, 0.0] },
-                Renderable { mesh_id: 0, tint, is_3d },
+                Velocity {
+                    v: [0.05 * (i as f32 - 20.0) / 10.0, 0.0, 0.0],
+                },
+                Renderable {
+                    mesh_id: 0,
+                    tint,
+                    is_3d,
+                },
                 PhysicsBody { slot },
             ));
-            let _ = TAU;
         }
     }
 
@@ -97,12 +99,20 @@ impl App {
             // Перспектива: камера на cam_pos, смотрит в -Z с лёгким наклоном.
             let proj = torengine_render::perspective(aspect, 1.0, 0.1, 100.0);
             let view = torengine_render::mul(
-                &torengine_render::translation(-self.cam_pos[0], -self.cam_pos[1], -self.cam_pos[2]),
+                &torengine_render::translation(
+                    -self.cam_pos[0],
+                    -self.cam_pos[1],
+                    -self.cam_pos[2],
+                ),
                 &torengine_render::rot_z(self.cam_angle),
             );
-            Camera { view_proj: torengine_render::mul(&proj, &view) }
+            Camera {
+                view_proj: torengine_render::mul(&proj, &view),
+            }
         } else {
-            Camera { view_proj: torengine_render::ortho_2d(5.0 * aspect.max(0.6), 5.0) }
+            Camera {
+                view_proj: torengine_render::ortho_2d(5.0 * aspect.max(0.6), 5.0),
+            }
         }
     }
 
@@ -119,7 +129,10 @@ impl App {
                     &torengine_render::scale(t.scale, t.scale, t.scale),
                 ),
             );
-            let inst = InstanceData { model, tint: r.tint };
+            let inst = InstanceData {
+                model,
+                tint: r.tint,
+            };
             if r.is_3d {
                 meshes.push(inst);
             } else {
@@ -140,19 +153,36 @@ impl App {
                 WorldCommand::DespawnEntity { entity, reply } => {
                     let _ = reply.send(self.remote_despawn(&entity));
                 }
-                WorldCommand::Query { archetype, limit, reply } => {
+                WorldCommand::Query {
+                    archetype,
+                    limit,
+                    reply,
+                } => {
                     let _ = reply.send(self.remote_query(&archetype, limit));
                 }
-                WorldCommand::ComponentGet { entity, component, reply } => {
+                WorldCommand::ComponentGet {
+                    entity,
+                    component,
+                    reply,
+                } => {
                     let _ = reply.send(self.remote_component_get(&entity, &component));
                 }
-                WorldCommand::ComponentSet { entity, component, fields, reply } => {
+                WorldCommand::ComponentSet {
+                    entity,
+                    component,
+                    fields,
+                    reply,
+                } => {
                     let _ = reply.send(self.remote_component_set(&entity, &component, &fields));
                 }
                 WorldCommand::EntityList { filter, reply } => {
                     let _ = reply.send(self.remote_entity_list(filter.as_deref()));
                 }
-                WorldCommand::SimControl { action, fixed_dt, reply } => {
+                WorldCommand::SimControl {
+                    action,
+                    fixed_dt,
+                    reply,
+                } => {
                     let _ = reply.send(self.remote_sim_control(&action, fixed_dt));
                 }
                 WorldCommand::PerfSnapshot { reply } => {
@@ -163,7 +193,7 @@ impl App {
                         "paused": self.clock.paused,
                         "alpha": self.clock.alpha,
                         "physics_bodies": self.world.physics.active_count(),
-                        "entities": self.world.ecs.iter().count(),
+                        "entities": self.world.ecs.iter_entities().count(),
                     })));
                 }
                 WorldCommand::SerializeScene { reply } => {
@@ -177,16 +207,26 @@ impl App {
     }
 
     #[cfg(feature = "remote-protocol")]
-    fn parse_entity(s: &str) -> Result<Entity, String> {
-        let raw: u64 = s.trim().trim_start_matches('e').parse().map_err(|_| format!("bad entity id: {s}"))?;
-        // bevy 0.16: Entity::from_bits не публичен; используем поколение 0 перебором.
-        // Практичный путь: внутренний счётчик спавна в WorldWrap (см. ниже).
-        let _ = raw;
-        Err("entity ids are opaque; use world_query/entity_list first".into())
+    fn entity_id_str(e: Entity) -> String {
+        format!("e{}", e.to_bits())
     }
 
     #[cfg(feature = "remote-protocol")]
-    fn remote_spawn(&mut self, components: &serde_json::Value) -> Result<serde_json::Value, String> {
+    fn find_entity(&self, id: &str) -> Option<Entity> {
+        let bits: u64 = id.trim().trim_start_matches('e').parse().ok()?;
+        let e = Entity::try_from_bits(bits)?;
+        if self.world.ecs.get_entity(e).is_some() {
+            Some(e)
+        } else {
+            None
+        }
+    }
+
+    #[cfg(feature = "remote-protocol")]
+    fn remote_spawn(
+        &mut self,
+        components: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
         let t = components.get("Transform");
         let pos = t
             .and_then(|v| v.get("pos"))
@@ -206,7 +246,10 @@ impl App {
             })
             .unwrap_or([0.0; 3]);
         let rend = components.get("Renderable");
-        let is_3d = rend.and_then(|v| v.get("is_3d")).and_then(|v| v.as_bool()).unwrap_or(false);
+        let is_3d = rend
+            .and_then(|v| v.get("is_3d"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
         let tint = rend
             .and_then(|v| v.get("tint"))
             .and_then(|v| v.as_array())
@@ -215,16 +258,29 @@ impl App {
                 [g(0), g(1), g(2), g(3)]
             })
             .unwrap_or([1.0, 1.0, 1.0, 1.0]);
-        let mesh_id = rend.and_then(|v| v.get("mesh_id")).and_then(|v| v.as_u64()).unwrap_or(0) as u32;
+        let mesh_id = rend
+            .and_then(|v| v.get("mesh_id"))
+            .and_then(|v| v.as_u64())
+            .unwrap_or(0) as u32;
         let slot = self.world.physics.spawn(pos, vel, 1.0);
-        let e = self.world.ecs.spawn((
-            Transform::new(pos[0], pos[1], pos[2]),
-            Velocity { v: vel },
-            Renderable { mesh_id, tint, is_3d },
-            PhysicsBody { slot },
-        )).id();
-        self.world.prev_transforms.insert(e, Transform::new(pos[0], pos[1], pos[2]));
-        Ok(serde_json::json!({"entity": format!("e{}", entity_index(&self.world, e))}))
+        let e = self
+            .world
+            .ecs
+            .spawn((
+                Transform::new(pos[0], pos[1], pos[2]),
+                Velocity { v: vel },
+                Renderable {
+                    mesh_id,
+                    tint,
+                    is_3d,
+                },
+                PhysicsBody { slot },
+            ))
+            .id();
+        self.world
+            .prev_transforms
+            .insert(e, Transform::new(pos[0], pos[1], pos[2]));
+        Ok(serde_json::json!({"entity": Self::entity_id_str(e)}))
     }
 
     #[cfg(feature = "remote-protocol")]
@@ -232,7 +288,7 @@ impl App {
         let e = self
             .find_entity(entity)
             .ok_or_else(|| format!("entity not found: {entity}"))?;
-        if let Some(body) = self.world.ecs.get::<PhysicsBody>(e).copied() {
+        if let Some(body) = self.world.ecs.get::<PhysicsBody>(e).map(|b| *b) {
             self.world.physics.despawn(body.slot);
         }
         self.world.ecs.despawn(e);
@@ -242,7 +298,11 @@ impl App {
 
     #[cfg(feature = "remote-protocol")]
     fn remote_query(&self, archetype: &str, limit: u32) -> Result<serde_json::Value, String> {
-        let want: Vec<&str> = archetype.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()).collect();
+        let want: Vec<&str> = archetype
+            .split(',')
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .collect();
         let mut out = Vec::new();
         let mut q = self.world.ecs.query::<(Entity, &Transform, &Renderable)>();
         for (e, t, r) in q.iter(&self.world.ecs) {
@@ -257,7 +317,7 @@ impl App {
                 continue;
             }
             out.push(serde_json::json!({
-                "entity": format!("e{}", entity_index(&self.world, e)),
+                "entity": Self::entity_id_str(e),
                 "Transform": {"pos": t.pos, "rot_z": t.rot_z, "scale": t.scale},
                 "Renderable": {"mesh_id": r.mesh_id, "tint": r.tint, "is_3d": r.is_3d},
             }));
@@ -269,8 +329,14 @@ impl App {
     }
 
     #[cfg(feature = "remote-protocol")]
-    fn remote_component_get(&self, entity: &str, component: &str) -> Result<serde_json::Value, String> {
-        let e = self.find_entity(entity).ok_or_else(|| format!("entity not found: {entity}"))?;
+    fn remote_component_get(
+        &self,
+        entity: &str,
+        component: &str,
+    ) -> Result<serde_json::Value, String> {
+        let e = self
+            .find_entity(entity)
+            .ok_or_else(|| format!("entity not found: {entity}"))?;
         match component {
             "Transform" => {
                 let t = self.world.ecs.get::<Transform>(e).ok_or("no Transform")?;
@@ -289,30 +355,47 @@ impl App {
     }
 
     #[cfg(feature = "remote-protocol")]
-    fn remote_component_set(&mut self, entity: &str, component: &str, fields: &serde_json::Value) -> Result<serde_json::Value, String> {
-        let e = self.find_entity(entity).ok_or_else(|| format!("entity not found: {entity}"))?;
+    fn remote_component_set(
+        &mut self,
+        entity: &str,
+        component: &str,
+        fields: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        let e = self
+            .find_entity(entity)
+            .ok_or_else(|| format!("entity not found: {entity}"))?;
         match component {
             "Transform" => {
-                let mut t = self.world.ecs.get_mut::<Transform>(e).ok_or("no Transform")?;
-                if let Some(p) = fields.get("pos").and_then(|v| v.as_array()) {
-                    let g = |i: usize| p.get(i).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
-                    t.pos = [g(0), g(1), g(2)];
-                }
-                if let Some(r) = fields.get("rot_z").and_then(|v| v.as_f64()) {
-                    t.rot_z = r as f32;
-                }
-                if let Some(s) = fields.get("scale").and_then(|v| v.as_f64()) {
-                    t.scale = s as f32;
-                }
-                Ok(serde_json::json!({"pos": t.pos, "rot_z": t.rot_z, "scale": t.scale}))
+                let (pos, rot_z, scale) = {
+                    let mut t = self
+                        .world
+                        .ecs
+                        .get_mut::<Transform>(e)
+                        .ok_or("no Transform")?;
+                    if let Some(p) = fields.get("pos").and_then(|v| v.as_array()) {
+                        let g = |i: usize| p.get(i).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
+                        t.pos = [g(0), g(1), g(2)];
+                    }
+                    if let Some(r) = fields.get("rot_z").and_then(|v| v.as_f64()) {
+                        t.rot_z = r as f32;
+                    }
+                    if let Some(s) = fields.get("scale").and_then(|v| v.as_f64()) {
+                        t.scale = s as f32;
+                    }
+                    (t.pos, t.rot_z, t.scale)
+                };
+                Ok(serde_json::json!({"pos": pos, "rot_z": rot_z, "scale": scale}))
             }
             "Velocity" => {
-                let mut v = self.world.ecs.get_mut::<Velocity>(e).ok_or("no Velocity")?;
-                if let Some(p) = fields.get("v").and_then(|v| v.as_array()) {
-                    let g = |i: usize| p.get(i).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
-                    v.v = [g(0), g(1), g(2)];
-                }
-                Ok(serde_json::json!({"v": v.v}))
+                let vval = {
+                    let mut v = self.world.ecs.get_mut::<Velocity>(e).ok_or("no Velocity")?;
+                    if let Some(p) = fields.get("v").and_then(|v| v.as_array()) {
+                        let g = |i: usize| p.get(i).and_then(|x| x.as_f64()).unwrap_or(0.0) as f32;
+                        v.v = [g(0), g(1), g(2)];
+                    }
+                    v.v
+                };
+                Ok(serde_json::json!({"v": vval}))
             }
             other => Err(format!("unknown component: {other}")),
         }
@@ -330,7 +413,7 @@ impl App {
                 }
             }
             out.push(serde_json::json!({
-                "entity": format!("e{}", entity_index(&self.world, e)),
+                "entity": Self::entity_id_str(e),
                 "components": ["Transform", "Renderable"],
                 "pos": t.pos, "is_3d": r.is_3d,
             }));
@@ -339,7 +422,11 @@ impl App {
     }
 
     #[cfg(feature = "remote-protocol")]
-    fn remote_sim_control(&mut self, action: &str, fixed_dt: Option<f32>) -> Result<serde_json::Value, String> {
+    fn remote_sim_control(
+        &mut self,
+        action: &str,
+        fixed_dt: Option<f32>,
+    ) -> Result<serde_json::Value, String> {
         match action {
             "pause" => self.clock.paused = true,
             "resume" => self.clock.paused = false,
@@ -356,13 +443,18 @@ impl App {
                 self.clock.dt = dt;
             }
         }
-        Ok(serde_json::json!({"paused": self.clock.paused, "fixed_dt": self.clock.dt, "tick": self.world.tick}))
+        Ok(
+            serde_json::json!({"paused": self.clock.paused, "fixed_dt": self.clock.dt, "tick": self.world.tick}),
+        )
     }
 
     #[cfg(feature = "remote-protocol")]
     fn remote_serialize(&self) -> Result<serde_json::Value, String> {
         let mut entities = Vec::new();
-        let mut q = self.world.ecs.query::<(Entity, &Transform, &Velocity, &Renderable, &PhysicsBody)>();
+        let mut q = self
+            .world
+            .ecs
+            .query::<(Entity, &Transform, &Velocity, &Renderable, &PhysicsBody)>();
         for (_e, t, v, r, b) in q.iter(&self.world.ecs) {
             entities.push(serde_json::json!({
                 "Transform": {"pos": t.pos, "rot_z": t.rot_z, "scale": t.scale},
@@ -375,8 +467,14 @@ impl App {
     }
 
     #[cfg(feature = "remote-protocol")]
-    fn remote_deserialize(&mut self, data: &serde_json::Value) -> Result<serde_json::Value, String> {
-        let arr = data.get("entities").and_then(|v| v.as_array()).ok_or("no entities array")?;
+    fn remote_deserialize(
+        &mut self,
+        data: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        let arr = data
+            .get("entities")
+            .and_then(|v| v.as_array())
+            .ok_or("no entities array")?;
         // Полная замена мира (воспроизведение багов).
         self.world = WorldWrap::new();
         for ent in arr {
@@ -385,21 +483,6 @@ impl App {
         }
         Ok(serde_json::json!({"restored": arr.len(), "tick": self.world.tick}))
     }
-
-    #[cfg(feature = "remote-protocol")]
-    fn find_entity(&self, _id: &str) -> Option<Entity> {
-        // ID вида "e<N>" — порядковый индекс в порядке обхода запроса.
-        // Стабилен внутри одного кадра мира; для продакшена заменить на счётчик.
-        let n: usize = _id.trim().trim_start_matches('e').parse().ok()?;
-        let mut q = self.world.ecs.query::<Entity>();
-        q.iter(&self.world.ecs).nth(n)
-    }
-}
-
-#[cfg(feature = "remote-protocol")]
-fn entity_index(world: &WorldWrap, target: Entity) -> usize {
-    let mut q = world.ecs.query::<Entity>();
-    q.iter(&world.ecs).position(|e| e == target).unwrap_or(usize::MAX)
 }
 
 impl ApplicationHandler for App {
@@ -417,18 +500,27 @@ impl ApplicationHandler for App {
 
         let instance = wgpu::Instance::default();
         // SAFETY: window живёт дольше surface (Arc<Window> в App, surface в том же App).
-        let surface: wgpu::Surface<'static> =
-            unsafe { instance.create_surface(window.clone()).expect("create_surface failed") };
+        let surface: wgpu::Surface<'static> = unsafe {
+            instance
+                .create_surface(window.clone())
+                .expect("create_surface failed")
+        };
 
         let mut renderer = pollster::block_on(torengine_render::Renderer::new(&surface))
             .expect("no compatible GPU adapter (проверьте драйверы / виртуализацию)");
-        eprintln!("[gpu] adapter: {}", torengine_render::backend_name(renderer.adapter_info()));
+        eprintln!(
+            "[gpu] adapter: {}",
+            torengine_render::backend_name(renderer.adapter_info())
+        );
         renderer.configure_surface(&surface, size.width.max(1), size.height.max(1));
 
         #[cfg(feature = "remote-protocol")]
         {
             torengine_remote::serve(self.remote_queue.clone(), port_from_env());
-            eprintln!("[remote] enabled (dev-only): JSON-RPC on 127.0.0.1:{}", port_from_env());
+            eprintln!(
+                "[remote] enabled (dev-only): JSON-RPC on 127.0.0.1:{}",
+                port_from_env()
+            );
         }
 
         self.window = Some(window);
@@ -445,33 +537,48 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::KeyboardInput {
-                event: KeyEvent { physical_key: PhysicalKey::Code(code), state, .. },
+                event:
+                    KeyEvent {
+                        physical_key: PhysicalKey::Code(code),
+                        state,
+                        ..
+                    },
                 ..
-            } => {
-                match state {
-                    ElementState::Pressed => {
-                        self.keys.insert(code);
-                        if code == KeyCode::KeyV {
-                            self.view_mode_3d = !self.view_mode_3d;
-                        }
-                    }
-                    ElementState::Released => {
-                        self.keys.remove(&code);
+            } => match state {
+                ElementState::Pressed => {
+                    self.keys.insert(code);
+                    if code == KeyCode::KeyV {
+                        self.view_mode_3d = !self.view_mode_3d;
                     }
                 }
-            }
+                ElementState::Released => {
+                    self.keys.remove(&code);
+                }
+            },
             WindowEvent::RedrawRequested => {
                 let frame_start = Instant::now();
                 profiling::scope!("app::frame");
 
                 // Камера: WSAD + QE (вперёд/назад/влево/вправо/вверх/вниз).
                 let speed = 3.0 * self.clock.dt.max(0.001);
-                if self.keys.contains(&KeyCode::KeyW) { self.cam_pos[2] -= speed; }
-                if self.keys.contains(&KeyCode::KeyS) { self.cam_pos[2] += speed; }
-                if self.keys.contains(&KeyCode::KeyA) { self.cam_pos[0] -= speed; }
-                if self.keys.contains(&KeyCode::KeyD) { self.cam_pos[0] += speed; }
-                if self.keys.contains(&KeyCode::KeyQ) { self.cam_pos[1] -= speed; }
-                if self.keys.contains(&KeyCode::KeyE) { self.cam_pos[1] += speed; }
+                if self.keys.contains(&KeyCode::KeyW) {
+                    self.cam_pos[2] -= speed;
+                }
+                if self.keys.contains(&KeyCode::KeyS) {
+                    self.cam_pos[2] += speed;
+                }
+                if self.keys.contains(&KeyCode::KeyA) {
+                    self.cam_pos[0] -= speed;
+                }
+                if self.keys.contains(&KeyCode::KeyD) {
+                    self.cam_pos[0] += speed;
+                }
+                if self.keys.contains(&KeyCode::KeyQ) {
+                    self.cam_pos[1] -= speed;
+                }
+                if self.keys.contains(&KeyCode::KeyE) {
+                    self.cam_pos[1] += speed;
+                }
 
                 #[cfg(feature = "remote-protocol")]
                 self.drain_remote();
@@ -502,5 +609,7 @@ impl ApplicationHandler for App {
 fn main() {
     puffin::set_scopes_on(true);
     let event_loop = EventLoop::new().expect("EventLoop::new failed");
-    event_loop.run_app(&mut App::new()).expect("event loop failed");
+    event_loop
+        .run_app(&mut App::new())
+        .expect("event loop failed");
 }

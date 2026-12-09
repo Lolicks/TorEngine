@@ -5,7 +5,7 @@
 //! без per-object команд CPU. CPU-путь (Фаза 3) оставлен как fallback-путь.
 //! Пайплайны: 2D-спрайты (instanced quads) и 3D-меши (куб), ключи — дескрипторные.
 
-use wgpu::util::DeviceExt;
+use wgpu::{BufferAddress, VertexFormat};
 
 /// Текущий бэкенд wgpu (для диагностики на неочевидных платформах).
 pub fn backend_name(info: &wgpu::AdapterInfo) -> String {
@@ -192,7 +192,6 @@ fn cull(@builtin(global_invocation_id) gid: vec3<u32>) {
 pub struct Renderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
-    surface_format: wgpu::TextureFormat,
     surface_config: wgpu::SurfaceConfiguration,
     pipeline_2d: wgpu::RenderPipeline,
     pipeline_3d: wgpu::RenderPipeline,
@@ -263,24 +262,11 @@ impl Renderer {
         let camera_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("camera bind group"),
             layout: &camera_layout,
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: camera_buffer.as_entire_binding() }],
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: camera_buffer.as_entire_binding(),
+            }],
         });
-
-        let instance_layout = |device: &wgpu::Device| -> wgpu::VertexBufferLayout<'static> {
-            let _ = device;
-            wgpu::VertexBufferLayout {
-                array_stride: std::mem::size_of::<InstanceData>() as wgpu::BufferAddress,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &[
-                    wgpu::VertexAttribute { offset: 0, shader_location: 0, format: wgpu::VertexFormat::Float32x4 },
-                    wgpu::VertexAttribute { offset: 16, shader_location: 1, format: wgpu::VertexFormat::Float32x4 },
-                    wgpu::VertexAttribute { offset: 32, shader_location: 2, format: wgpu::VertexFormat::Float32x4 },
-                    wgpu::VertexAttribute { offset: 48, shader_location: 3, format: wgpu::VertexFormat::Float32x4 },
-                    wgpu::VertexAttribute { offset: 64, shader_location: 4, format: wgpu::VertexFormat::Float32x4 },
-                ],
-            }
-        };
-        let _ = &instance_layout;
 
         let make_pipeline = |label: &str, shader_src: &str, depth: bool| {
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -299,14 +285,34 @@ impl Renderer {
                     module: &module,
                     entry_point: Some("vs_main"),
                     buffers: &[wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<InstanceData>() as wgpu::BufferAddress,
+                        array_stride: std::mem::size_of::<InstanceData>() as BufferAddress,
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &[
-                            wgpu::VertexAttribute { offset: 0, shader_location: 0, format: wgpu::VertexFormat::Float32x4 },
-                            wgpu::VertexAttribute { offset: 16, shader_location: 1, format: wgpu::VertexFormat::Float32x4 },
-                            wgpu::VertexAttribute { offset: 32, shader_location: 2, format: wgpu::VertexFormat::Float32x4 },
-                            wgpu::VertexAttribute { offset: 48, shader_location: 3, format: wgpu::VertexFormat::Float32x4 },
-                            wgpu::VertexAttribute { offset: 64, shader_location: 4, format: wgpu::VertexFormat::Float32x4 },
+                            wgpu::VertexAttribute {
+                                offset: 0,
+                                shader_location: 0,
+                                format: VertexFormat::Float32x4,
+                            },
+                            wgpu::VertexAttribute {
+                                offset: 16,
+                                shader_location: 1,
+                                format: VertexFormat::Float32x4,
+                            },
+                            wgpu::VertexAttribute {
+                                offset: 32,
+                                shader_location: 2,
+                                format: VertexFormat::Float32x4,
+                            },
+                            wgpu::VertexAttribute {
+                                offset: 48,
+                                shader_location: 3,
+                                format: VertexFormat::Float32x4,
+                            },
+                            wgpu::VertexAttribute {
+                                offset: 64,
+                                shader_location: 4,
+                                format: VertexFormat::Float32x4,
+                            },
                         ],
                     }],
                     compilation_options: Default::default(),
@@ -321,7 +327,10 @@ impl Renderer {
                     })],
                     compilation_options: Default::default(),
                 }),
-                primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleList, ..Default::default() },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    ..Default::default()
+                },
                 depth_stencil: if depth {
                     Some(wgpu::DepthStencilState {
                         format: wgpu::TextureFormat::Depth24Plus,
@@ -346,51 +355,52 @@ impl Renderer {
             label: Some("cull shader"),
             source: wgpu::ShaderSource::Wgsl(SHADER_CULL.into()),
         });
-        let cull_bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("cull layout"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: wgpu::BufferSize::new(64),
+        let cull_bind_group_layout =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("cull layout"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::COMPUTE,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: wgpu::BufferSize::new(64),
+                        },
+                        count: None,
                     },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: true },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::COMPUTE,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: true },
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
                     },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 2,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: false },
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 2,
+                        visibility: wgpu::ShaderStages::COMPUTE,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: false },
+                            has_dynamic_offset: false,
+                            min_binding_size: None,
+                        },
+                        count: None,
                     },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 3,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: false },
-                        has_dynamic_offset: false,
-                        min_binding_size: wgpu::BufferSize::new(4),
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 3,
+                        visibility: wgpu::ShaderStages::COMPUTE,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Storage { read_only: false },
+                            has_dynamic_offset: false,
+                            min_binding_size: wgpu::BufferSize::new(4),
+                        },
+                        count: None,
                     },
-                    count: None,
-                },
-            ],
-        });
+                ],
+            });
         let cull_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("cull pipeline layout"),
             bind_group_layouts: &[&cull_bind_group_layout],
@@ -426,7 +436,9 @@ impl Renderer {
         let count_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("visible count"),
             size: 4,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::COPY_SRC,
+            usage: wgpu::BufferUsages::STORAGE
+                | wgpu::BufferUsages::COPY_DST
+                | wgpu::BufferUsages::COPY_SRC,
             mapped_at_creation: false,
         });
         instance_capacity = 1024;
@@ -445,7 +457,6 @@ impl Renderer {
         Some(Self {
             device,
             queue,
-            surface_format,
             surface_config,
             pipeline_2d,
             pipeline_3d,
@@ -473,7 +484,11 @@ impl Renderer {
         // Depth-буфер для 3D-пайплайна (пересоздаём при ресайзе).
         self.depth_texture = Some(self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("depth"),
-            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
@@ -511,11 +526,8 @@ impl Renderer {
             self.instance_capacity = new_cap;
         }
         if !instances.is_empty() {
-            self.queue.write_buffer(
-                &self.instance_buffer,
-                0,
-                bytemuck::cast_slice(instances),
-            );
+            self.queue
+                .write_buffer(&self.instance_buffer, 0, bytemuck::cast_slice(instances));
         }
     }
 
@@ -543,17 +555,24 @@ impl Renderer {
         for (col, c) in camera.view_proj.iter().enumerate() {
             vp_flat[col * 4..col * 4 + 4].copy_from_slice(c);
         }
-        self.queue.write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&vp_flat));
+        self.queue
+            .write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&vp_flat));
 
-        self.upload_instances(sprites);
-        self.upload_instances(meshes);
+        self.upload_instances(&sprites);
+        self.upload_instances(&meshes);
 
-        let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("frame encoder"),
-        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("frame encoder"),
+            });
 
         // --- Compute-куллинг для 3D (видимость на GPU, без команд CPU на объект) ---
-        let cull_count = |enc: &mut wgpu::CommandEncoder, dev: &wgpu::Device, queue: &wgpu::Queue, r: &Renderer, n: u32| {
+        let cull_count = |enc: &mut wgpu::CommandEncoder,
+                          dev: &wgpu::Device,
+                          queue: &wgpu::Queue,
+                          r: &Renderer,
+                          n: u32| {
             if n == 0 {
                 // Счётчик видимых = 0 (записать напрямую).
                 queue.write_buffer(&r.count_buffer, 0, &0u32.to_le_bytes());
@@ -564,10 +583,22 @@ impl Renderer {
                 label: Some("cull bind group"),
                 layout: &r.cull_bind_group_layout,
                 entries: &[
-                    wgpu::BindGroupEntry { binding: 0, resource: r.camera_buffer.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 1, resource: r.instance_buffer.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 2, resource: r.visible_buffer.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 3, resource: r.count_buffer.as_entire_binding() },
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: r.camera_buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: r.instance_buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: r.visible_buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: r.count_buffer.as_entire_binding(),
+                    },
                 ],
             });
             let mut pass = enc.begin_compute_pass(&wgpu::ComputePassDescriptor {
@@ -578,12 +609,23 @@ impl Renderer {
             pass.set_bind_group(0, &bg, &[]);
             pass.dispatch_workgroups(n.div_ceil(64), 1, 1);
         };
-        cull_count(&mut encoder, &self.device, &self.queue, self, meshes.len() as u32);
+        cull_count(
+            &mut encoder,
+            &self.device,
+            &self.queue,
+            self,
+            meshes.len() as u32,
+        );
 
         // --- Отрисовка ---
-        let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let view = frame
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
         {
-            let depth_view = self.depth_texture.as_ref().map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+            let depth_view = self
+                .depth_texture
+                .as_ref()
+                .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("scene pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -591,17 +633,24 @@ impl Renderer {
                     resolve_target: None,
                     depth_slice: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color { r: 0.05, g: 0.07, b: 0.10, a: 1.0 }),
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.05,
+                            g: 0.07,
+                            b: 0.10,
+                            a: 1.0,
+                        }),
                         store: wgpu::StoreOp::Store,
                     },
                 })],
-                depth_stencil_attachment: depth_view.as_ref().map(|v| wgpu::RenderPassDepthStencilAttachment {
-                    view: v,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Store,
-                    }),
-                    stencil_ops: None,
+                depth_stencil_attachment: depth_view.as_ref().map(|v| {
+                    wgpu::RenderPassDepthStencilAttachment {
+                        view: v,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }
                 }),
                 occlusion_query_set: None,
                 timestamp_writes: None,

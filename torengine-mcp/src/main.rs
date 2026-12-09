@@ -3,9 +3,12 @@
 //! В релизных сборках движка этого бинаря нет (dev-only инструмент, Фаза 6).
 
 use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, ServerCapabilities, ServerInfo};
+use rmcp::schemars::JsonSchema;
 use rmcp::transport::stdio;
 use rmcp::{tool, tool_handler, tool_router, ErrorData as McpError, ServerHandler, ServiceExt};
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::net::TcpStream;
@@ -22,7 +25,12 @@ struct EngineClient {
 
 impl EngineClient {
     fn new(port: u16) -> Self {
-        Self { stream: None, reader: None, writer: None, port }
+        Self {
+            stream: None,
+            reader: None,
+            writer: None,
+            port,
+        }
     }
 
     fn ensure(&mut self) -> Result<(), String> {
@@ -49,7 +57,11 @@ impl EngineClient {
             w.flush().map_err(|e| e.to_string())?;
         }
         let mut resp_line = String::new();
-        self.reader.as_mut().expect("reader").read_line(&mut resp_line).map_err(|e| e.to_string())?;
+        self.reader
+            .as_mut()
+            .expect("reader")
+            .read_line(&mut resp_line)
+            .map_err(|e| e.to_string())?;
         if resp_line.trim().is_empty() {
             self.stream = None;
             self.reader = None;
@@ -70,6 +82,50 @@ struct McpServer {
     tool_router: ToolRouter<McpServer>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+struct SpawnParams {
+    #[serde(default)]
+    pub components: Value,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct EntityParams {
+    pub entity: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct QueryParams {
+    pub archetype: String,
+    #[serde(default)]
+    pub limit: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ComponentGetParams {
+    pub entity: String,
+    pub component: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct ComponentSetParams {
+    pub entity: String,
+    pub component: String,
+    pub fields: Value,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct EntityListParams {
+    #[serde(default)]
+    pub filter: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+struct SimControlParams {
+    pub action: String,
+    #[serde(default)]
+    pub fixed_dt: Option<f64>,
+}
+
 impl McpServer {
     fn new(port: u16) -> Self {
         Self {
@@ -79,9 +135,14 @@ impl McpServer {
     }
 
     fn call(&self, method: &str, params: Value) -> Result<CallToolResult, McpError> {
-        let mut c = self.client.lock().map_err(|_| McpError::internal_error("client lock poisoned", None))?;
+        let mut c = self
+            .client
+            .lock()
+            .map_err(|_| McpError::internal_error("client lock poisoned", None))?;
         match c.call(method, params) {
-            Ok(v) => Ok(CallToolResult::success(vec![ContentBlock::text(v.to_string())])),
+            Ok(v) => Ok(CallToolResult::success(vec![ContentBlock::text(
+                v.to_string(),
+            )])),
             Err(e) => Ok(CallToolResult::error(vec![ContentBlock::text(e)])),
         }
     }
@@ -90,46 +151,81 @@ impl McpServer {
 #[tool_router]
 impl McpServer {
     /// Создать сущность с заданными компонентами (Transform/Velocity/Renderable).
-    #[tool(description = "Spawn an entity with components: {Transform:{pos:[x,y,z],rot_z,scale}, Velocity:{v:[x,y,z]}, Renderable:{mesh_id,tint:[r,g,b,a],is_3d}}")]
-    async fn world_spawn_entity(&self, params: Value) -> Result<CallToolResult, McpError> {
-        self.call("world_spawn_entity", params)
+    #[tool(
+        description = "Spawn an entity with components: {components:{Transform:{pos:[x,y,z],rot_z,scale}, Velocity:{v:[x,y,z]}, Renderable:{mesh_id,tint:[r,g,b,a],is_3d}}}"
+    )]
+    async fn world_spawn_entity(
+        &self,
+        Parameters(p): Parameters<SpawnParams>,
+    ) -> Result<CallToolResult, McpError> {
+        self.call("world_spawn_entity", p.components)
     }
 
-    /// Удалить сущность по ID (формат "e<N>").
-    #[tool(description = "Despawn entity by id, e.g. \"e42\"")]
-    async fn world_despawn_entity(&self, entity: String) -> Result<CallToolResult, McpError> {
-        self.call("world_despawn_entity", json!({"entity": entity}))
+    /// Удалить сущность по ID ("e<bits>", полученный из world_query/entity_list).
+    #[tool(description = "Despawn entity by id, e.g. \"e12345\" from world_query")]
+    async fn world_despawn_entity(
+        &self,
+        Parameters(p): Parameters<EntityParams>,
+    ) -> Result<CallToolResult, McpError> {
+        self.call("world_despawn_entity", json!({"entity": p.entity}))
     }
 
     /// Запросить сущности по архетипу компонентов (например "Transform,Velocity").
     #[tool(description = "Query entities by archetype components, sorted, with limit")]
-    async fn world_query(&self, archetype: String, limit: Option<i64>) -> Result<CallToolResult, McpError> {
-        let lim = limit.unwrap_or(64).max(0) as u64;
-        self.call("world_query", json!({"archetype": archetype, "limit": lim}))
+    async fn world_query(
+        &self,
+        Parameters(p): Parameters<QueryParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let lim = p.limit.unwrap_or(64).max(0) as u64;
+        self.call(
+            "world_query",
+            json!({"archetype": p.archetype, "limit": lim}),
+        )
     }
 
     /// Прочитать один компонент сущности.
     #[tool(description = "Get a single component of an entity (Transform/Velocity/Renderable)")]
-    async fn component_get(&self, entity: String, component: String) -> Result<CallToolResult, McpError> {
-        self.call("component_get", json!({"entity": entity, "component": component}))
+    async fn component_get(
+        &self,
+        Parameters(p): Parameters<ComponentGetParams>,
+    ) -> Result<CallToolResult, McpError> {
+        self.call(
+            "component_get",
+            json!({"entity": p.entity, "component": p.component}),
+        )
     }
 
     /// Изменить поля компонента сущности.
     #[tool(description = "Set fields of a component, e.g. Transform pos/rot_z/scale")]
-    async fn component_set(&self, entity: String, component: String, fields: Value) -> Result<CallToolResult, McpError> {
-        self.call("component_set", json!({"entity": entity, "component": component, "fields": fields}))
+    async fn component_set(
+        &self,
+        Parameters(p): Parameters<ComponentSetParams>,
+    ) -> Result<CallToolResult, McpError> {
+        self.call(
+            "component_set",
+            json!({"entity": p.entity, "component": p.component, "fields": p.fields}),
+        )
     }
 
     /// Список всех сущностей (опциональный фильтр по подстроке компонента).
     #[tool(description = "List all entities with their components; optional name filter")]
-    async fn entity_list(&self, filter: Option<String>) -> Result<CallToolResult, McpError> {
-        self.call("entity_list", json!({"filter": filter}))
+    async fn entity_list(
+        &self,
+        Parameters(p): Parameters<EntityListParams>,
+    ) -> Result<CallToolResult, McpError> {
+        self.call("entity_list", json!({"filter": p.filter}))
     }
 
     /// Управление симуляцией: pause / resume / step, опционально fixed_dt.
     #[tool(description = "Control simulation: action pause|resume|step, optional fixed_dt seconds")]
-    async fn sim_control(&self, action: String, fixed_dt: Option<f64>) -> Result<CallToolResult, McpError> {
-        self.call("sim_control", json!({"action": action, "fixed_dt": fixed_dt}))
+    async fn sim_control(
+        &self,
+        Parameters(p): Parameters<SimControlParams>,
+    ) -> Result<CallToolResult, McpError> {
+        self.call(
+            "sim_control",
+            json!({"action": p.action, "fixed_dt": p.fixed_dt}),
+        )
     }
 
     /// Снимок производительности: тик, время кадра, тела физики, сущности.
@@ -142,10 +238,8 @@ impl McpServer {
 #[tool_handler]
 impl ServerHandler for McpServer {
     fn get_info(&self) -> ServerInfo {
-        ServerInfo {
-            capabilities: ServerCapabilities::builder().enable_tools().build(),
-            ..Default::default()
-        }
+        ServerInfo::new(ServerCapabilities::builder().enable_tools().build())
+            .with_instructions("TorEngine dev bridge: inspect/control the running engine world via Remote Protocol (JSON-RPC over TCP 127.0.0.1:7331).".to_string())
     }
 }
 
