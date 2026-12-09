@@ -251,7 +251,7 @@ impl WorldWrap {
         // Обратная связь SoA -> ECS: только позиции, дёшево и кэш-дружественно.
         let physics = &self.physics;
         let mut q = self.ecs.query::<(&mut Transform, &PhysicsBody)>();
-        for (t, body) in q.iter_mut(&mut self.ecs) {
+        for (mut t, body) in q.iter_mut(&mut self.ecs) {
             if let Some(p) = physics.position(body.slot) {
                 t.pos = p;
             }

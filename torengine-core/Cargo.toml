@@ -8,7 +8,6 @@ rust-version.workspace = true
 [dependencies]
 bevy_ecs.workspace = true
 profiling.workspace = true
-serde.workspace = true
 
 [features]
 remote-protocol = []
