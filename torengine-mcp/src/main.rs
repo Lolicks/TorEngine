@@ -4,7 +4,7 @@
 
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, Content, ServerCapabilities, ServerInfo};
+use rmcp::model::{CallToolResult, ServerCapabilities, ServerInfo};
 use rmcp::transport::stdio;
 use rmcp::{tool, tool_handler, tool_router, ErrorData as McpError, ServerHandler, ServiceExt};
 use serde::Deserialize;
@@ -139,8 +139,8 @@ impl McpServer {
             .lock()
             .map_err(|_| McpError::internal_error("client lock poisoned", None))?;
         match c.call(method, params) {
-            Ok(v) => Ok(CallToolResult::success(vec![Content::text(v.to_string())])),
-            Err(e) => Ok(CallToolResult::error(vec![Content::text(e)])),
+            Ok(v) => Ok(CallToolResult::structured(v)),
+            Err(e) => Ok(CallToolResult::structured_error(json!({"error": e}))),
         }
     }
 }
