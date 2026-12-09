@@ -535,6 +535,14 @@ impl Renderer {
         }
     }
 
+    /// Совместимость с Фазой 1 (triangle): пустой кадр через GPU-driven путь.
+    pub fn render(&mut self, surface: &wgpu::Surface<'_>) {
+        let camera = Camera {
+            view_proj: ortho_2d(1.0, 1.0),
+        };
+        self.render_frame(surface, &camera, &[], &[]);
+    }
+
     /// Кадр GPU-driven: CPU только загружает матрицы; куллинг и отрисовка — на GPU.
     /// `sprites` — 2D-инстансы (квады), `meshes` — 3D-инстансы (кубы).
     pub fn render_frame(
