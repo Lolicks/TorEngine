@@ -1,5 +1,5 @@
 //! Фаза 1: треугольник на wgpu. Окно создаёт winit (ApplicationHandler 0.30),
-//! рендер — engine-render. FixedClock уже подключён, ECS появится в Фазе 2.
+//! рендер — torengine-render. FixedClock уже подключён, ECS появится в Фазе 2.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -11,8 +11,8 @@ use winit::window::{Window, WindowId};
 struct App {
     window: Option<Arc<Window>>,
     surface: Option<wgpu::Surface<'static>>,
-    renderer: Option<engine_render::Renderer>,
-    clock: engine_core::FixedClock,
+    renderer: Option<torengine_render::Renderer>,
+    clock: torengine_core::FixedClock,
     last_frame: Instant,
 }
 
@@ -22,7 +22,7 @@ impl App {
             window: None,
             surface: None,
             renderer: None,
-            clock: engine_core::FixedClock::default(),
+            clock: torengine_core::FixedClock::default(),
             last_frame: Instant::now(),
         }
     }
@@ -33,7 +33,7 @@ impl ApplicationHandler for App {
         profiling::scope!("app::resumed");
         let window = Arc::new(
             event_loop
-                .create_window(winit::window::WindowAttributes::default().with_title("engine // triangle"))
+                .create_window(winit::window::WindowAttributes::default().with_title("TorEngine // triangle"))
                 .expect("create_window failed"),
         );
         let size = window.inner_size();
@@ -46,11 +46,11 @@ impl ApplicationHandler for App {
                 .expect("create_surface failed")
         };
 
-        let mut renderer = pollster::block_on(engine_render::Renderer::new(surface.clone()))
+        let mut renderer = pollster::block_on(torengine_render::Renderer::new(surface.clone()))
             .expect("no compatible GPU adapter (проверьте драйверы / виртуализацию)");
         eprintln!(
             "[gpu] adapter: {}",
-            engine_render::backend_name(renderer.adapter_info())
+            torengine_render::backend_name(renderer.adapter_info())
         );
         renderer.configure_surface(&surface, size.width.max(1), size.height.max(1));
 

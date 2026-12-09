@@ -46,10 +46,10 @@ jobs:
           targets: aarch64-apple-ios,aarch64-apple-ios-sim
 
       - name: Build staticlib/cdylib for iOS device
-        run: cargo build -p engine-platform --target aarch64-apple-ios --release
+        run: cargo build -p torengine-platform --target aarch64-apple-ios --release
 
       - name: Build staticlib/cdylib for iOS simulator
-        run: cargo build -p engine-platform --target aarch64-apple-ios-sim --release
+        run: cargo build -p torengine-platform --target aarch64-apple-ios-sim --release
 
       - name: Upload iOS artifacts
         uses: actions/upload-artifact@v4

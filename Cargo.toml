@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
 members = [
-    "engine-core",
-    "engine-render",
-    "engine-platform",
+    "torengine-core",
+    "torengine-render",
+    "torengine-platform",
     "examples/triangle",
 ]
 exclude = []
@@ -14,7 +14,7 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 rust-version = "1.84"
-description = "Cache-oriented cross-platform game engine (Rust + wgpu)"
+description = "TorEngine — cache-oriented cross-platform game engine (Rust + wgpu)"
 
 [workspace.dependencies]
 # wgpu 27 requires rust 1.88 (installed: 1.100). winit 0.30 is the last stable

@@ -6,9 +6,9 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-engine-core = { path = "../../engine-core" }
-engine-render = { path = "../../engine-render" }
-engine-platform = { path = "../../engine-platform" }
+torengine-core = { path = "../../torengine-core" }
+torengine-render = { path = "../../torengine-render" }
+torengine-platform = { path = "../../torengine-platform" }
 wgpu.workspace = true
 winit.workspace = true
 pollster.workspace = true

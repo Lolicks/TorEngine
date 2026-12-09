@@ -1,4 +1,4 @@
-//! engine-render: wgpu-обёртка. Не знает про winit и ECS.
+//! torengine-render: wgpu-обёртка. Не знает про winit и ECS.
 
 // DeviceExt не нужен в Фазе 1 (буферы появятся в Фазе 2).
 
