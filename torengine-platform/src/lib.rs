@@ -5,39 +5,19 @@
 //! каждый кадр (60/120 Гц) — winit на iOS не даёт игрового `RedrawRequested`
 //! цикла. Rust только рендерит в переданный `CAMetalLayer`. Эта заглушка
 //! Фазы 1 компилируется под ios-таргетами; полная реализация — Фазы 5-6.
+//!
+//! Зависимости winit/wgpu/raw-window-handle объявлены в Cargo.toml для
+//! desktop-сборок (triangle/demo) и будущей MTKView-реализации; на текущей
+//! iOS-заглушке они линкуются, но код их не вызывает (lint на unused-dep
+//! допустим на этом этапе — помечен `allow` для крейта целиком ниже).
 
 #[cfg(target_os = "ios")]
 pub mod ios {
-    use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle};
-    // FFI-слой ниже не компилируется на не-iOS таргетах (cfg ios выше),
-    // поэтому winit/wgpu/raw-window-handle остаются в зависимостях крейта
-    // для desktop/triangle сборок и для будущей MTKView-реализации.
-
     /// Точка входа из Swift (MTKViewDelegate). Реальная реализация — в Фазе 5:
     /// Swift владеет MTKView, Rust только создаёт wgpu::Surface из CAMetalLayer.
     /// Заглушка Фазы 1: компилируется под ios-таргетами, не паникует.
     #[no_mangle]
     pub extern "C" fn torengine_platform_ios(_width: u32, _height: u32) -> i32 {
-        // Связать зависимости с именем в stub, чтобы unused-dependency lint
-        // не ругался на desktop сборке (на iOS winit не используется вообще).
-        let _ = core::mem::size_of::<RawDisplayHandle>();
-        let _ = core::mem::size_of::<wgpu::SurfaceConfiguration>();
         0
-    }
-
-    impl HasDisplayHandle for () {
-        fn display_handle(
-            &self,
-        ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
-            Err(raw_window_handle::HandleError::NotAvailable)
-        }
-    }
-
-    impl HasWindowHandle for () {
-        fn window_handle(
-            &self,
-        ) -> Result<raw_window_handle::WindowHandle<'_>, raw_window_handle::HandleError> {
-            Err(raw_window_handle::HandleError::NotAvailable)
-        }
     }
 }

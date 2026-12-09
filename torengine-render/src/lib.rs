@@ -7,6 +7,9 @@
 
 use wgpu::{BufferAddress, VertexFormat};
 
+/// Поле `immediate_size`/`cache` у wgpu 27 отсутствуют/обязательны — централизовано здесь:
+/// `PipelineLayoutDescriptor` без `immediate_size`, `ComputePipelineDescriptor` требует `cache`.
+
 /// Текущий бэкенд wgpu (для диагностики на неочевидных платформах).
 pub fn backend_name(info: &wgpu::AdapterInfo) -> String {
     format!("{:?}/{:?} ({})", info.backend, info.device_type, info.name)
@@ -276,7 +279,6 @@ impl Renderer {
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(label),
                 bind_group_layouts: &[&camera_layout],
-                immediate_size: 0,
             });
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
@@ -404,7 +406,6 @@ impl Renderer {
         let cull_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("cull pipeline layout"),
             bind_group_layouts: &[&cull_bind_group_layout],
-            immediate_size: 0,
         });
         let cull_pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("cull pipeline"),
@@ -412,6 +413,7 @@ impl Renderer {
             module: &cull_module,
             entry_point: Some("cull"),
             compilation_options: Default::default(),
+            cache: None,
         });
 
         // --- Instance-буферы ---
