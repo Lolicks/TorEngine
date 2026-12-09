@@ -116,7 +116,7 @@ impl App {
         }
     }
 
-    fn collect_instances(&self) -> (Vec<InstanceData>, Vec<InstanceData>) {
+    fn collect_instances(&mut self) -> (Vec<InstanceData>, Vec<InstanceData>) {
         let mut sprites = Vec::new();
         let mut meshes = Vec::new();
         let mut q = self.world.ecs.query::<(Entity, &Transform, &Renderable)>();
@@ -297,7 +297,7 @@ impl App {
     }
 
     #[cfg(feature = "remote-protocol")]
-    fn remote_query(&self, archetype: &str, limit: u32) -> Result<serde_json::Value, String> {
+    fn remote_query(&mut self, archetype: &str, limit: u32) -> Result<serde_json::Value, String> {
         let want: Vec<&str> = archetype
             .split(',')
             .map(|s| s.trim())
@@ -402,7 +402,7 @@ impl App {
     }
 
     #[cfg(feature = "remote-protocol")]
-    fn remote_entity_list(&self, filter: Option<&str>) -> Result<serde_json::Value, String> {
+    fn remote_entity_list(&mut self, filter: Option<&str>) -> Result<serde_json::Value, String> {
         let mut out = Vec::new();
         let mut q = self.world.ecs.query::<(Entity, &Transform, &Renderable)>();
         for (e, t, r) in q.iter(&self.world.ecs) {
@@ -449,7 +449,7 @@ impl App {
     }
 
     #[cfg(feature = "remote-protocol")]
-    fn remote_serialize(&self) -> Result<serde_json::Value, String> {
+    fn remote_serialize(&mut self) -> Result<serde_json::Value, String> {
         let mut entities = Vec::new();
         let mut q = self
             .world
