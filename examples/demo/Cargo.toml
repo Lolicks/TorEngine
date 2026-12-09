@@ -9,6 +9,8 @@ rust-version.workspace = true
 torengine-core = { path = "../../torengine-core" }
 torengine-render = { path = "../../torengine-render" }
 torengine-platform = { path = "../../torengine-platform" }
+torengine-remote = { path = "../../torengine-remote", optional = true }
+bevy_ecs.workspace = true
 wgpu.workspace = true
 winit.workspace = true
 pollster.workspace = true
@@ -21,4 +23,3 @@ remote-protocol = [
     "dep:torengine-remote",
     "torengine-core/remote-protocol",
 ]
-torengine-remote = { path = "../../torengine-remote", optional = true }
