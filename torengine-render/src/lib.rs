@@ -30,12 +30,12 @@ pub struct Renderer {
 
 impl Renderer {
     /// Создать рендерер для поверхности. `surface` уже привязан к окну платформенным слоем.
-    pub async fn new(surface: wgpu::Surface<'static>) -> Option<Self> {
+    pub async fn new(surface: &wgpu::Surface<'_>) -> Option<Self> {
         profiling::scope!("renderer::new");
         let adapter = wgpu::Instance::default()
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
-                compatible_surface: Some(&surface),
+                compatible_surface: Some(surface),
                 force_fallback_adapter: false,
             })
             .await

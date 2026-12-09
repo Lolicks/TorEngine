@@ -46,7 +46,7 @@ impl ApplicationHandler for App {
                 .expect("create_surface failed")
         };
 
-        let mut renderer = pollster::block_on(torengine_render::Renderer::new(surface.clone()))
+        let mut renderer = pollster::block_on(torengine_render::Renderer::new(&surface))
             .expect("no compatible GPU adapter (проверьте драйверы / виртуализацию)");
         eprintln!(
             "[gpu] adapter: {}",
