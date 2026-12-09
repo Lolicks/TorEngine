@@ -4,8 +4,7 @@
 
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
-use rmcp::model::{CallToolResult, ContentBlock, ServerCapabilities, ServerInfo};
-use rmcp::schemars::JsonSchema;
+use rmcp::model::{CallToolResult, Content, ServerCapabilities, ServerInfo};
 use rmcp::transport::stdio;
 use rmcp::{tool, tool_handler, tool_router, ErrorData as McpError, ServerHandler, ServiceExt};
 use serde::Deserialize;
@@ -82,44 +81,44 @@ struct McpServer {
     tool_router: ToolRouter<McpServer>,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct SpawnParams {
     #[serde(default)]
     pub components: Value,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct EntityParams {
     pub entity: String,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct QueryParams {
     pub archetype: String,
     #[serde(default)]
     pub limit: Option<i64>,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct ComponentGetParams {
     pub entity: String,
     pub component: String,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct ComponentSetParams {
     pub entity: String,
     pub component: String,
     pub fields: Value,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct EntityListParams {
     #[serde(default)]
     pub filter: Option<String>,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 struct SimControlParams {
     pub action: String,
     #[serde(default)]
@@ -140,10 +139,8 @@ impl McpServer {
             .lock()
             .map_err(|_| McpError::internal_error("client lock poisoned", None))?;
         match c.call(method, params) {
-            Ok(v) => Ok(CallToolResult::success(vec![ContentBlock::text(
-                v.to_string(),
-            )])),
-            Err(e) => Ok(CallToolResult::error(vec![ContentBlock::text(e)])),
+            Ok(v) => Ok(CallToolResult::success(vec![Content::text(v.to_string())])),
+            Err(e) => Ok(CallToolResult::error(vec![Content::text(e)])),
         }
     }
 }
